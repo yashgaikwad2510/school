@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import ProfileCard, { educationalGuides, schoolPillars, teachers } from '../components/ProfileCard';
+import NoticeBoardSidebar from '../components/NoticeBoardSidebar';
+import { useSchoolProfile, usePublishedNotices, pickLocalized, CORRECT_UDISE_NUMBER } from '../lib/cms';
 import { Link } from 'react-router-dom';
 import { Megaphone, ArrowRight, GraduationCap, Calendar, Book, Users, Image as ImageIcon, Phone, Mail, BookOpen, HeartPulse, ShieldCheck, Palette, X, Target, School, Home as HomeIcon, Building, FileText, Link as LinkIcon, Bell, ChevronRight, HelpCircle } from 'lucide-react';
 
@@ -17,8 +19,12 @@ const getFacilityImage = (keywords, defaultFallback = '/teacherbg.png') => {
 };
 
 const Home = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { profile } = useSchoolProfile();
+  const { notices: liveNotices } = usePublishedNotices();
   const [activeFacility, setActiveFacility] = useState(null);
+  const schoolName = pickLocalized(profile, 'school_name', language, t('home.heroTitle'));
+  const udiseNumber = profile?.udise_number || CORRECT_UDISE_NUMBER;
 
   const facilitiesData = [
     {
@@ -672,7 +678,7 @@ const Home = () => {
                   { icon: ImageIcon, text: t('nav.gallery'), to: "/gallery" },
                   { icon: Phone, text: t('nav.contact'), to: "/contact" },
                   { icon: LinkIcon, text: t('sidebar.importantLinks'), to: "/contact" },
-                  { icon: Building, text: t('sidebar.governmentSchemes'), to: "/about-school" },
+                  { icon: Building, text: t('sidebar.governmentSchemes'), to: "/history" },
                   { icon: FileText, text: t('sidebar.admission'), to: "/contact" },
                   { icon: Bell, text: t('sidebar.noticeBoard'), to: "/#notices" },
                   { icon: HelpCircle, text: t('sidebar.faq'), to: "/contact" },
@@ -719,15 +725,15 @@ const Home = () => {
 
             <div style={{ position: 'relative', zIndex: 2, width: '100%', padding: '0 20px' }}>
                 <div style={{ maxWidth: '650px' }}>
-                  <div className="eyebrow" style={{ color: 'var(--accent-gold)' }}>{t('home.eyebrow')}</div>
+                  <div className="eyebrow" style={{ color: 'var(--accent-gold)' }}>{t('home.eyebrow')} · U-DISE: {udiseNumber}</div>
                   <h1 style={{ fontSize: 'clamp(1.75rem, 4vw, 3rem)', marginBottom: '1.5rem', color: 'white', lineHeight: 1.2 }}>
-                    {t('home.heroTitle')}
+                    {schoolName}
                   </h1>
                   <p style={{ fontSize: 'clamp(0.95rem, 2vw, 1.15rem)', marginBottom: '2rem', opacity: 0.9, lineHeight: 1.6 }}>
                     {t('home.heroMission')}
                   </p>
                   <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                    <Link to="/about-school" className="btn btn-primary">
+                    <Link to="/history" className="btn btn-primary">
                       {t('home.learnAbout')} <ArrowRight size={18} />
                     </Link>
                     <Link to="/contact" className="btn btn-outline">
@@ -748,10 +754,21 @@ const Home = () => {
                   </div>
                   <div style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-color)' }} className="hide-mobile"></div>
                   <div style={{ color: 'var(--text-main)', fontSize: 'clamp(0.8rem, 2.5vw, 0.9375rem)', fontWeight: 500, flex: 1, minWidth: '200px' }}>
-                    {t('home.admissionOpen')} <span className="hide-mobile">&nbsp;|&nbsp; {t('home.calendarPublished')}</span>
+                    {liveNotices.length > 0 ? (
+                      <>
+                        {pickLocalized(liveNotices[0], 'title', language)}
+                        {liveNotices[1] && (
+                          <span className="hide-mobile">&nbsp;|&nbsp; {pickLocalized(liveNotices[1], 'title', language)}</span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {t('home.admissionOpen')} <span className="hide-mobile">&nbsp;|&nbsp; {t('home.calendarPublished')}</span>
+                      </>
+                    )}
                   </div>
                 </div>
-                <Link to="/" style={{ color: 'var(--primary-navy)', fontSize: '0.875rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem', whiteSpace: 'nowrap' }}>
+                <Link to="/#notices" style={{ color: 'var(--primary-navy)', fontSize: '0.875rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem', whiteSpace: 'nowrap' }}>
                   {t('home.viewAllNotices')} <ArrowRight size={14} />
                 </Link>
               </div>
@@ -764,14 +781,14 @@ const Home = () => {
               gap: '1rem'
             }}>
               {[
-                { icon: GraduationCap, title: t('home.admission'), desc: t('home.admissionDesc') },
-                { icon: Calendar, title: t('home.calendarTitle'), desc: t('home.calendarDesc') },
-                { icon: Book, title: t('home.curriculum'), desc: t('home.curriculumDesc') },
-                { icon: Users, title: t('home.team'), desc: t('home.teamDesc') },
-                { icon: ImageIcon, title: t('home.photos'), desc: t('home.photosDesc') },
-                { icon: Phone, title: t('home.contact'), desc: t('home.contactDesc') },
+                { icon: GraduationCap, title: t('home.admission'), desc: t('home.admissionDesc'), to: '/contact' },
+                { icon: Calendar, title: t('home.calendarTitle'), desc: t('home.calendarDesc'), to: '/activities' },
+                { icon: Book, title: t('home.curriculum'), desc: t('home.curriculumDesc'), to: '/students' },
+                { icon: Users, title: t('home.team'), desc: t('home.teamDesc'), to: '/teachers' },
+                { icon: ImageIcon, title: t('home.photos'), desc: t('home.photosDesc'), to: '/gallery' },
+                { icon: Phone, title: t('home.contact'), desc: t('home.contactDesc'), to: '/contact' },
               ].map((card, idx) => (
-                <div key={idx} style={{
+                <Link key={idx} to={card.to} style={{
                   border: '1px solid var(--border-color)',
                   borderRadius: '8px',
                   padding: '1.25rem',
@@ -781,7 +798,8 @@ const Home = () => {
                   backgroundColor: 'var(--bg-white)',
                   boxShadow: 'var(--shadow-subtle)',
                   transition: 'transform 0.2s, box-shadow 0.2s',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  textDecoration: 'none'
                 }}
                 onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = 'var(--shadow-hover)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'var(--shadow-subtle)'; }}
@@ -793,7 +811,7 @@ const Home = () => {
                     <h4 style={{ fontSize: '1rem', marginBottom: '0.25rem', color: 'var(--dark-navy)' }}>{card.title}</h4>
                     <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{card.desc}</p>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
 
@@ -1086,27 +1104,7 @@ const Home = () => {
               </ul>
             </div>
 
-            <div id="notices" className="gov-sidebar gov-notice-board">
-              <div className="gov-sidebar-header">
-                <Bell size={20} />
-                {t('sidebar.noticeBoard')}
-              </div>
-              <div className="gov-notice-list">
-                <div className="gov-notice-item">
-                  <span className="gov-notice-date">{t('notice.new')} ({t('notice.date.new')})</span>
-                  {t('notice.admission')}
-                </div>
-                <div className="gov-notice-item">
-                  <span className="gov-notice-date">{t('notice.important')} ({t('notice.date.important')})</span>
-                  {t('notice.uniformCamp')}
-                </div>
-                <div className="gov-notice-item">
-                  <span className="gov-notice-date">{t('notice.parentMeeting')} ({t('notice.date.parentMeeting')})</span>
-                  {t('notice.parentMeetingText')}
-                </div>
-              </div>
-              <Link to="/#notices" className="gov-notice-more">{t('notice.viewAll')}</Link>
-            </div>
+            <NoticeBoardSidebar />
           </aside>
 
         </div>

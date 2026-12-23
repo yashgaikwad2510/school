@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
+import { supabase, isSupabaseConfigured } from '../lib/supabase.client';
+import { useSchoolProfile, pickLocalized, CORRECT_UDISE_NUMBER } from '../lib/cms';
+import NoticeBoardSidebar from '../components/NoticeBoardSidebar';
 import {
   Bell,
   Building2,
@@ -33,11 +36,18 @@ const initialForm = {
 };
 
 const Contact = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { profile } = useSchoolProfile();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState('');
+  const [statusType, setStatusType] = useState('info');
+
+  const schoolAddress = pickLocalized(profile, 'address', language, t('school.address'));
+  const schoolPhone = profile?.phone || t('school.phone');
+  const schoolEmail = profile?.email || t('school.email');
+  const udiseNumber = profile?.udise_number || CORRECT_UDISE_NUMBER;
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -58,18 +68,41 @@ const Contact = () => {
     return nextErrors;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = validateForm();
     setErrors(nextErrors);
     setStatus('');
     if (Object.keys(nextErrors).length > 0) return;
 
-    setSubmitting(true);
-    window.setTimeout(() => {
-      setSubmitting(false);
+    if (!isSupabaseConfigured) {
+      setStatusType('info');
       setStatus(t('contact.serviceUnavailable'));
-    }, 450);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.rpc('submit_contact_message', {
+        p_name: form.name.trim(),
+        p_email: form.email.trim(),
+        p_subject: form.subject.trim() || 'Website Inquiry',
+        p_message: form.message.trim(),
+      });
+      if (error) throw error;
+      setStatusType('success');
+      setStatus(
+        language === 'en'
+          ? 'Your message has been sent to the school office. Thank you!'
+          : 'आपला संदेश शाळा कार्यालयाकडे यशस्वीरित्या पाठवला गेला आहे. धन्यवाद!'
+      );
+      setForm(initialForm);
+    } catch (err) {
+      setStatusType('error');
+      setStatus(err?.message || t('contact.serviceUnavailable'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -421,7 +454,7 @@ const Contact = () => {
                 { icon: ImageIcon, text: t('nav.gallery'), to: '/gallery' },
                 { icon: Phone, text: t('nav.contact'), to: '/contact', active: true },
                 { icon: LinkIcon, text: t('sidebar.importantLinks'), to: '/contact' },
-                { icon: Building2, text: t('sidebar.governmentSchemes'), to: '/about-school' },
+                { icon: Building2, text: t('sidebar.governmentSchemes'), to: '/history' },
                 { icon: FileText, text: t('sidebar.admission'), to: '/contact' },
                 { icon: Bell, text: t('sidebar.noticeBoard'), to: '/#notices' },
                 { icon: HelpCircle, text: t('sidebar.faq'), to: '/contact' }
@@ -457,15 +490,18 @@ const Contact = () => {
           <section className="contact-grid" aria-label={t('common.contactInfo')}>
             <article className="contact-card">
               <Building2 className="contact-card-icon" size={29} strokeWidth={1.8} />
-              <div><h2>{t('contact.addressTitle')}</h2><p>{t('school.address')}</p></div>
+              <div>
+                <h2>{t('contact.addressTitle')}</h2>
+                <p>{schoolAddress}<br /><strong style={{ color: '#0c1a9c' }}>{t('school.udiseLabel')}: {udiseNumber}</strong></p>
+              </div>
             </article>
             <article className="contact-card">
               <Phone className="contact-card-icon" size={29} strokeWidth={1.8} />
-              <div><h2>{t('contact.phoneTitle')}</h2><p><a href={`tel:${t('school.phone')}`}>{t('school.phone')}</a></p></div>
+              <div><h2>{t('contact.phoneTitle')}</h2><p><a href={`tel:${schoolPhone}`}>{schoolPhone}</a></p></div>
             </article>
             <article className="contact-card">
               <Mail className="contact-card-icon" size={29} strokeWidth={1.8} />
-              <div><h2>{t('contact.emailTitle')}</h2><p><a href={`mailto:${t('school.email')}`}>{t('school.email')}</a></p></div>
+              <div><h2>{t('contact.emailTitle')}</h2><p><a href={`mailto:${schoolEmail}`}>{schoolEmail}</a></p></div>
             </article>
             <article className="contact-card">
               <Clock3 className="contact-card-icon" size={29} strokeWidth={1.8} />
@@ -474,8 +510,8 @@ const Contact = () => {
           </section>
 
           <section className="contact-actions" aria-label={t('common.quickContactActions')}>
-            <a className="contact-action" href={`tel:${t('school.phone')}`}><Phone size={25} /><div><strong>{t('contact.call')}</strong><span>{t('school.phone')}</span></div><ChevronRight size={17} /></a>
-            <a className="contact-action" href={`mailto:${t('school.email')}`}><Mail size={25} /><div><strong>{t('contact.emailAction')}</strong><span>{t('school.email')}</span></div><ChevronRight size={17} /></a>
+            <a className="contact-action" href={`tel:${schoolPhone}`}><Phone size={25} /><div><strong>{t('contact.call')}</strong><span>{schoolPhone}</span></div><ChevronRight size={17} /></a>
+            <a className="contact-action" href={`mailto:${schoolEmail}`}><Mail size={25} /><div><strong>{t('contact.emailAction')}</strong><span>{schoolEmail}</span></div><ChevronRight size={17} /></a>
             <a className="contact-action" href={mapsSearchUrl} target="_blank" rel="noreferrer"><MapPin size={25} /><div><strong>{t('contact.directions')}</strong><span>{t('contact.viewMap')}</span></div><ChevronRight size={17} /></a>
           </section>
 
@@ -500,7 +536,21 @@ const Contact = () => {
                   <label htmlFor="contact-subject">{t('contact.subject')}<input id="contact-subject" name="subject" value={form.subject} onChange={updateField} placeholder={t('contact.subjectPlaceholder')} /></label>
                   <label htmlFor="contact-message">{t('contact.message')}<textarea id="contact-message" name="message" value={form.message} onChange={updateField} placeholder={t('contact.messagePlaceholder')} aria-invalid={Boolean(errors.message)} />{errors.message && <span className="contact-field-error">{errors.message}</span>}</label>
                   <button className="contact-submit" type="submit" disabled={submitting}>{submitting ? t('contact.sending') : t('contact.send')} <Send size={15} /></button>
-                  {status && <p className="contact-status" role="status">{status}</p>}
+                  {status && (
+                    <p
+                      className="contact-status"
+                      role="status"
+                      style={
+                        statusType === 'success'
+                          ? { background: '#f0fdf4', borderColor: '#86efac', color: '#166534' }
+                          : statusType === 'error'
+                            ? { background: '#fef2f2', borderColor: '#fca5a5', color: '#991b1b' }
+                            : undefined
+                      }
+                    >
+                      {status}
+                    </p>
+                  )}
                 </form>
               </div>
             </article>
@@ -526,15 +576,7 @@ const Contact = () => {
               ].map((item) => <Link key={item.text} to={item.to} className="gov-sidebar-item"><div className="gov-sidebar-item-left"><ChevronRight size={14} color="#d9381e" /><span>{item.text}</span></div></Link>)}
             </ul>
           </div>
-          <div className="gov-sidebar gov-notice-board">
-            <div className="gov-sidebar-header"><Bell size={20} />{t('sidebar.noticeBoard')}</div>
-            <div className="gov-notice-list">
-              <div className="gov-notice-item"><span className="gov-notice-date">{t('notice.new')} ({t('notice.date.new')})</span>{t('notice.admission')}</div>
-              <div className="gov-notice-item"><span className="gov-notice-date">{t('notice.important')} ({t('notice.date.important')})</span>{t('notice.uniformCamp')}</div>
-              <div className="gov-notice-item"><span className="gov-notice-date">{t('notice.parentMeeting')} ({t('notice.date.parentMeeting')})</span>{t('notice.parentMeetingText')}</div>
-            </div>
-            <Link to="/#notices" className="gov-notice-more">{t('notice.viewAll')}</Link>
-          </div>
+          <NoticeBoardSidebar />
         </aside>
       </div>
     </div>

@@ -1,12 +1,8 @@
 import React from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { Link } from 'react-router-dom';
-import {
-  Landmark, Clock, Hammer, Sparkles, Building2, GraduationCap,
-  Heart, BookOpen, TreePine, Paintbrush, Monitor, Trophy, Bus,
-  Bath, School, ChevronRight, Star, Calendar, Globe, Dumbbell,
-  Library, Target
-} from 'lucide-react';
+import { Landmark, Clock, Hammer, Sparkles, Building2, GraduationCap, Heart, BookOpen, TreePine, Paintbrush, Monitor, Trophy, Bus, Bath, School, ChevronRight, Star, Calendar, Globe, Dumbbell, Library, Target, ShieldCheck } from 'lucide-react';
+import { useSchoolProfile, CORRECT_UDISE_NUMBER } from '../lib/cms';
 
 const timelineData = [
   { yearKey: 'school_history.timeline.1940.year', titleKey: 'school_history.timeline.1940.title', descKey: 'school_history.timeline.1940.description', icon: Landmark },
@@ -34,6 +30,8 @@ const transformationItems = [
 
 const History = () => {
   const { t } = useLanguage();
+  const { profile } = useSchoolProfile();
+  const udiseNumber = profile?.udise_number || CORRECT_UDISE_NUMBER;
 
   return (
     <div style={{ backgroundColor: 'var(--bg-color)', minHeight: '100vh' }}>
@@ -456,6 +454,9 @@ const History = () => {
               </span>
               <span className="history-intro-badge">
                 <Landmark size={16} /> {t('school_history.intro.location')}
+              </span>
+              <span className="history-intro-badge">
+                <ShieldCheck size={16} /> {t('school.udiseLabel')}: {udiseNumber}
               </span>
             </div>
             <p className="history-intro-desc">{t('school_history.intro.description')}</p>
