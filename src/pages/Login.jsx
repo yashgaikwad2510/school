@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react'
-import { useLanguage } from '../context/LanguageContext'
 import { useAuth } from '../context/AuthContext'
 import { Link, useNavigate } from 'react-router-dom'
-import { Building } from 'lucide-react'
+import { Building, ArrowLeft, AlertCircle } from 'lucide-react'
+
+const ALLOWED_ROLES = ['admin', 'editor', 'viewer', 'super_admin', 'staff']
 
 const Login = () => {
-  const { t } = useLanguage()
   const { user, role, isActive, login, error: authError, loading } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
@@ -13,52 +13,33 @@ const Login = () => {
   const [localError, setLocalError] = useState(null)
   const [attempting, setAttempting] = useState(false)
 
-  // If already authenticated with authorized role, redirect to admin dashboard
   useEffect(() => {
-    if (!loading && user?.id && isActive && (role === 'admin' || role === 'editor')) {
-      if (import.meta.env.DEV) {
-        console.log(`[Login] Active session found (role: "${role}", active: ${isActive}). Navigating to /admin`)
-      }
+    if (!loading && user?.id && isActive && ALLOWED_ROLES.includes(role)) {
       navigate('/admin', { replace: true })
     }
   }, [user, role, isActive, loading, navigate])
 
   const handleLogin = async (e) => {
     e.preventDefault()
+    if (!email.trim() || !password) {
+      setLocalError('Please enter both your email address and password.')
+      return
+    }
     setAttempting(true)
     setLocalError(null)
 
-    if (import.meta.env.DEV) {
-      console.log('[Login] Submitting login form...')
-    }
-
-    const result = await login(email, password)
+    const result = await login(email.trim(), password)
 
     if (result.success) {
-      const userRole = result.role
-      const userActive = result.isActive
-
-      if (userActive && (userRole === 'admin' || userRole === 'editor')) {
-        if (import.meta.env.DEV) {
-          console.log(`[Login] Navigation approved: user is active with role "${userRole}". Navigating to /admin`)
-        }
+      if (result.isActive && ALLOWED_ROLES.includes(result.role)) {
         navigate('/admin', { replace: true })
-      } else if (!userActive) {
-        if (import.meta.env.DEV) {
-          console.warn('[Login] Navigation blocked: Account is inactive.')
-        }
-        setLocalError(t('admin.accountInactive') || 'Your account is inactive. Please contact an administrator.')
+      } else if (!result.isActive) {
+        setLocalError('Your account is inactive. Please contact a school administrator.')
       } else {
-        if (import.meta.env.DEV) {
-          console.warn(`[Login] Navigation blocked: Role "${userRole}" is not authorized for /admin.`)
-        }
-        setLocalError(t('admin.unauthorizedRole') || 'Access denied: You do not have administrator or editor privileges.')
+        setLocalError('Access denied: Your account does not have dashboard permissions.')
       }
     } else {
-      if (import.meta.env.DEV) {
-        console.error('[Login] Login attempt failed:', result.error)
-      }
-      setLocalError(result.error || t('admin.invalidCredentials') || 'Invalid email or password')
+      setLocalError(result.error || 'Invalid email or password.')
     }
 
     setAttempting(false)
@@ -71,27 +52,40 @@ const Login = () => {
       <div className="login-wrapper">
         <div className="login-card">
           <div className="login-header">
-            <Building size={48} color="#0c1a9c" />
-            <h2>{t('admin.loginTitle')}</h2>
+            <Building size={44} color="#0c1a9c" />
+            <h2>School CMS Login</h2>
+            <p style={{ margin: '0.35rem 0 0', fontSize: '0.875rem', color: '#64748b' }}>
+              Sign in with your administrator, editor, or viewer account
+            </p>
           </div>
 
           {displayedError && (
-            <div className="alert alert-error" role="alert" style={{ marginBottom: '1.25rem' }}>
-              {displayedError}
+            <div
+              className="alert alert-error"
+              role="alert"
+              style={{
+                marginBottom: '1.25rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+              }}
+            >
+              <AlertCircle size={16} />
+              <span>{displayedError}</span>
             </div>
           )}
 
           <form onSubmit={handleLogin} className="login-form" noValidate>
             <div className="form-group">
               <label htmlFor="email" className="form-label">
-                {t('admin.emailLabel')}
+                Email Address
               </label>
               <input
                 id="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('admin.emailPlaceholder')}
+                placeholder="admin@school.edu"
                 autoComplete="email"
                 required
                 disabled={attempting}
@@ -100,14 +94,14 @@ const Login = () => {
 
             <div className="form-group">
               <label htmlFor="password" className="form-label">
-                {t('admin.passwordLabel')}
+                Password
               </label>
               <input
                 id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={t('admin.passwordPlaceholder')}
+                placeholder="Enter your password"
                 autoComplete="current-password"
                 required
                 disabled={attempting}
@@ -119,17 +113,14 @@ const Login = () => {
               disabled={attempting || loading}
               className="btn-login"
             >
-              {attempting ? (
-                <span>{t('admin.signingIn')}</span>
-              ) : (
-                <span>{t('admin.loginButton')}</span>
-              )}
+              {attempting ? 'Signing in...' : 'Sign In'}
             </button>
 
             <div className="login-footer">
               <p>
-                {t('admin.noAccount')}
-                <Link to="/contact">{t('nav.contact')}</Link>
+                <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <ArrowLeft size={14} /> Back to School Website
+                </Link>
               </p>
             </div>
           </form>

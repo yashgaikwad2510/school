@@ -22,6 +22,10 @@ import {
 } from 'lucide-react';
 import { allEvents } from '../data/events';
 import { useLanguage } from '../context/LanguageContext';
+import { usePublishedEvents, usePublishedGalleryMedia, pickLocalized } from '../lib/cms';
+import { bundledVideos } from '../lib/bundledMedia';
+import { extractYouTubeId, getYouTubeEmbedUrl, getYouTubeThumbnail } from '../lib/storage';
+import NoticeBoardSidebar from '../components/NoticeBoardSidebar';
 
 const featuredId = 'स्वातंत्र्य दिन';
 const activityDescriptionKeys = {
@@ -57,16 +61,12 @@ const categoryKeys = {
 };
 const getCategoryLabel = (event, t) => t(categoryKeys[event.category] || 'activity.category.school');
 
-const videoFiles = import.meta.glob(
-  '../assets/upakrm/videos/*.{mp4,webm,ogg,mov}',
-  { eager: true, query: '?url', import: 'default' }
-);
-const videoItems = Object.entries(videoFiles).map(([path, videoUrl]) => ({
-  id: path,
+const videoItems = bundledVideos.map((v) => ({
+  id: v.id,
   titleKey: 'video.defaultTitle',
-  title: 'शालेय उपक्रमाचा व्हिडिओ',
+  title: v.title,
   thumbnail: undefined,
-  videoUrl,
+  videoUrl: v.videoUrl,
   categoryKey: 'video.category.cultural'
 }));
 
@@ -81,7 +81,7 @@ const Sidebar = ({ side }) => {
       { icon: ImageIcon, text: t('nav.gallery'), to: '/gallery' },
       { icon: Phone, text: t('nav.contact'), to: '/contact' },
       { icon: LinkIcon, text: t('school.quickLinks'), to: '/contact' },
-      { icon: Building2, text: t('sidebar.governmentSchemes'), to: '/about-school' },
+      { icon: Building2, text: t('sidebar.governmentSchemes'), to: '/history' },
       { icon: FileText, text: t('sidebar.admission'), to: '/contact' },
       { icon: Bell, text: t('sidebar.noticeBoard'), to: '/#notices' },
       { icon: HelpCircle, text: t('sidebar.faq'), to: '/contact' }
@@ -113,12 +113,8 @@ const Sidebar = ({ side }) => {
           [t('sidebar.documents'), '/contact']
         ].map(([text, to]) => <Link key={text} to={to} className="activity-sidebar-item"><span><ChevronRight size={14} />{text}</span></Link>)}
       </div>
-      <div className="activity-sidebar notice-sidebar">
-      <div className="activity-sidebar-header"><Bell size={20} />{t('sidebar.noticeBoard')}</div>
-      <div className="activity-notice"><strong>{t('notice.new')} ({t('notice.date.new')})</strong>{t('notice.admission')}</div>
-      <div className="activity-notice"><strong>{t('notice.important')} ({t('notice.date.important')})</strong>{t('notice.uniformCamp')}</div>
-      <div className="activity-notice"><strong>{t('notice.parentMeeting')} ({t('notice.date.parentMeeting')})</strong>{t('notice.parentMeetingText')}</div>
-      <Link to="/#notices" className="activity-notice-more">{t('notice.viewAll')}</Link>
+      <div style={{ marginTop: 15 }}>
+        <NoticeBoardSidebar />
       </div>
     </aside>
   );
@@ -130,7 +126,8 @@ const VideoCard = ({ video, onOpen }) => (
 
 const VideoCardContent = ({ video, onOpen }) => {
   const { t } = useLanguage();
-  const localizedVideo = { ...video, title: t(video.titleKey), category: t(video.categoryKey), date: getDate(t) };
+  const displayTitle = video.title && video.title !== 'शालेय उपक्रमाचा व्हिडिओ' ? video.title : t(video.titleKey);
+  const localizedVideo = { ...video, title: displayTitle, category: t(video.categoryKey), date: getDate(t) };
   return (
   <div
     className="activity-video-card"
@@ -155,13 +152,24 @@ const VideoCardContent = ({ video, onOpen }) => {
 };
 
 const Activities = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { upcomingEvents, pastEvents } = usePublishedEvents();
+  const { videos: liveVideos } = usePublishedGalleryMedia();
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [selectedVideo, setSelectedVideo] = useState(null);
   const [activeCategory, setActiveCategory] = useState('सर्व');
   const categories = useMemo(() => ['सर्व', ...new Set(allEvents.map((event) => event.category))].map((category) => category === 'सर्व' ? t('common.all') : t(categoryKeys[category] || 'activity.category.school')), [t]);
   const featured = allEvents.find((event) => event.id === featuredId) || allEvents[0];
   const visibleEvents = allEvents.filter((event) => event.id !== featured?.id && (activeCategory === 'सर्व' || activeCategory === t('common.all') || getCategoryLabel(event, t) === activeCategory));
+
+  const formatEventDate = (d) => {
+    if (!d) return getDate(t);
+    try {
+      return new Date(d).toLocaleDateString(language === 'en' ? 'en-IN' : 'mr-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+    } catch {
+      return d;
+    }
+  };
 
   useEffect(() => {
     const closeOnEscape = (event) => {
@@ -275,9 +283,121 @@ const Activities = () => {
             </div>
           </section>}
 
+          {upcomingEvents.length > 0 && (
+            <section>
+              <div className="activity-section-heading">
+                <div>
+                  <h2>{language === 'en' ? 'Upcoming School Events' : 'आगामी शालेय कार्यक्रम'}</h2>
+                  <p>{language === 'en' ? 'Scheduled events from the school calendar' : 'शाळेच्या कॅलेंडरमधील नियोजित कार्यक्रम'}</p>
+                </div>
+                <CalendarDays size={21} color="#1235b5" />
+              </div>
+              <div className="activity-grid" style={{ marginTop: 10 }}>
+                {upcomingEvents.map((ev) => (
+                  <article className="activity-card" key={ev.id}>
+                    {ev.resolvedCover && (
+                      <div className="activity-card-image">
+                        <img src={ev.resolvedCover} alt={pickLocalized(ev, 'title', language)} loading="lazy" />
+                      </div>
+                    )}
+                    <div className="activity-card-copy">
+                      <span className="activity-label">{ev.category}</span>
+                      <h3>{pickLocalized(ev, 'title', language)}</h3>
+                      <p>
+                        <strong>{formatEventDate(ev.event_date)}</strong>
+                        {ev.start_time ? ` · ${ev.start_time}` : ''}
+                        {ev.location ? ` · ${ev.location}` : ''}
+                      </p>
+                      {pickLocalized(ev, 'description', language) && (
+                        <p className="activity-description">{pickLocalized(ev, 'description', language)}</p>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {pastEvents.length > 0 && (
+            <section>
+              <div className="activity-section-heading">
+                <div>
+                  <h2>{language === 'en' ? 'Past Events Archive' : 'मागील कार्यक्रम संग्रह'}</h2>
+                  <p>{language === 'en' ? 'Completed school programs' : 'पूर्ण झालेले शालेय कार्यक्रम'}</p>
+                </div>
+                <BookOpen size={21} color="#1235b5" />
+              </div>
+              <div className="activity-grid" style={{ marginTop: 10 }}>
+                {pastEvents.map((ev) => (
+                  <article className="activity-card" key={ev.id}>
+                    {ev.resolvedCover && (
+                      <div className="activity-card-image">
+                        <img src={ev.resolvedCover} alt={pickLocalized(ev, 'title', language)} loading="lazy" />
+                      </div>
+                    )}
+                    <div className="activity-card-copy">
+                      <span className="activity-label">{ev.category}</span>
+                      <h3>{pickLocalized(ev, 'title', language)}</h3>
+                      <p><strong>{formatEventDate(ev.event_date)}</strong>{ev.location ? ` · ${ev.location}` : ''}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section>
             <div className="activity-section-heading"><div><h2>{t('activities.video')}</h2><p>{t('activities.videoSubtitle')}</p></div><MessageCircle size={21} color="#1235b5" /></div>
-            <div className="activity-video-grid" style={{ marginTop: 10 }}>{videoItems.length > 0 ? videoItems.map((video) => <VideoCard key={video.id} video={video} onOpen={setSelectedVideo} />) : <div className="activity-video-empty">{t('video.none')}</div>}</div>
+            <div className="activity-video-grid" style={{ marginTop: 10 }}>
+              {(() => {
+                const handledBundled = new Set();
+                for (const lv of liveVideos) {
+                  for (const tag of lv.tags || []) {
+                    if (typeof tag === 'string' && tag.startsWith('bundled:')) {
+                      handledBundled.add(tag.slice('bundled:'.length));
+                    }
+                  }
+                }
+                const remainingBundled = videoItems.filter((_, idx) => {
+                  const src = bundledVideos[idx];
+                  return !src || !handledBundled.has(src.fileName);
+                });
+                return (
+                  <>
+                    {liveVideos.map((lv) => {
+                      const isYT = lv.media_type === 'youtube';
+                      const ytId = isYT ? extractYouTubeId(lv.file_url) : null;
+                      const vTitle = pickLocalized(lv, 'title', language, t('video.defaultTitle'));
+                      const thumb = lv.thumbnail_url || (isYT ? getYouTubeThumbnail(ytId) : '');
+                      return (
+                        <div
+                          key={lv.id}
+                          className="activity-video-card"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setSelectedVideo({ title: vTitle, videoUrl: lv.resolvedVideoUrl, mediaType: isYT ? 'youtube' : 'video', ytId, thumbnail: thumb })}
+                        >
+                          <div className="activity-video-image">
+                            {thumb ? (
+                              <img src={thumb} alt={vTitle} loading="lazy" />
+                            ) : (
+                              <video preload="metadata" muted src={lv.resolvedVideoUrl} aria-label={vTitle} />
+                            )}
+                            <span className="activity-play-button"><Play size={23} fill="currentColor" /></span>
+                          </div>
+                          <div className="activity-video-copy">
+                            <h3>{vTitle}</h3>
+                            <p>{isYT ? 'YouTube' : lv.category}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {remainingBundled.map((video) => <VideoCard key={video.id} video={video} onOpen={setSelectedVideo} />)}
+                    {liveVideos.length === 0 && remainingBundled.length === 0 && <div className="activity-video-empty">{t('video.none')}</div>}
+                  </>
+                );
+              })()}
+            </div>
           </section>
 
           <section>
@@ -317,7 +437,21 @@ const Activities = () => {
       {selectedVideo && <div className="activity-modal-backdrop" role="presentation" onClick={() => setSelectedVideo(null)}>
         <div className="activity-modal activity-video-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
           <button type="button" className="activity-modal-close" onClick={() => setSelectedVideo(null)} aria-label={t('common.close')}><X size={19} /></button>
-          {selectedVideo.videoUrl ? <video controls preload="metadata" poster={selectedVideo.thumbnail} src={selectedVideo.videoUrl} style={{ width: '100%' }} /> : <><Info size={38} color="#1235b5" /><h2>{selectedVideo.title}</h2><p>{t('video.urlUnavailable')}</p></>}
+          {selectedVideo.mediaType === 'youtube' && selectedVideo.ytId ? (
+            <div style={{ position: 'relative', paddingBottom: '56.25%', height: 0, overflow: 'hidden', borderRadius: 6 }}>
+              <iframe
+                src={getYouTubeEmbedUrl(selectedVideo.ytId)}
+                title={selectedVideo.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 0 }}
+              />
+            </div>
+          ) : selectedVideo.videoUrl ? (
+            <video controls autoPlay preload="metadata" poster={selectedVideo.thumbnail} src={selectedVideo.videoUrl} style={{ width: '100%' }} />
+          ) : (
+            <><Info size={38} color="#1235b5" /><h2>{selectedVideo.title}</h2><p>{t('video.urlUnavailable')}</p></>
+          )}
         </div>
       </div>}
     </div>

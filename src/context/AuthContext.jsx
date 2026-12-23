@@ -106,29 +106,24 @@ export const AuthProvider = ({ children }) => {
         setRole(userRole)
         setIsActive(Boolean(profileData?.is_active))
 
-        // Fetch granular permissions assigned to this user or role
+        // Derive permissions cleanly from the active role (avoids 404 queries on optional tables)
         let resolvedPerms = []
-        try {
-          const { data: userPerms } = await supabase
-            .from('user_permissions')
-            .select('permission_id, is_granted')
-            .eq('user_id', uid)
-
-          if (Array.isArray(userPerms) && userPerms.length > 0) {
-            resolvedPerms = userPerms.filter((p) => p.is_granted).map((p) => p.permission_id)
-          } else {
-            // Fallback to role_permissions mapping from database
-            const { data: rolePerms } = await supabase
-              .from('role_permissions')
-              .select('permission_id')
-              .eq('role_id', userRole)
-
-            if (Array.isArray(rolePerms) && rolePerms.length > 0) {
-              resolvedPerms = rolePerms.map((rp) => rp.permission_id)
-            }
-          }
-        } catch {
-          resolvedPerms = []
+        if (userRole === 'super_admin' || userRole === 'admin') {
+          resolvedPerms = [
+            'users.view', 'users.create', 'users.edit', 'users.delete', 'users.assign_roles',
+            'notices.view', 'notices.create', 'notices.edit', 'notices.publish', 'notices.delete',
+            'media.view', 'media.upload', 'media.edit', 'media.delete',
+            'videos.upload', 'videos.publish', 'videos.delete',
+            'events.manage', 'events.publish', 'reports.view', 'settings.manage', 'audit.view',
+          ]
+        } else if (userRole === 'editor' || userRole === 'staff') {
+          resolvedPerms = [
+            'notices.view', 'notices.create', 'notices.edit',
+            'media.view', 'media.upload', 'media.edit',
+            'videos.upload', 'events.manage', 'reports.view',
+          ]
+        } else {
+          resolvedPerms = ['notices.view', 'media.view']
         }
         setPermissions(resolvedPerms)
 
